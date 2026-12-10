@@ -30,7 +30,7 @@ function spawn(){
     return;
   }
   // gate row
-  const good=[['+',800+w],['x',2],['+',8+w*2]],bad=[['-',4+w*2],['/',2],['-',8+w*3]];
+  const good=[['+',6+w],['x',2],['+',8+w*2]],bad=[['-',4+w*2],['/',2],['-',8+w*3]];
   const pick=a=>a[Math.floor(Math.random()*a.length)];
   const l=Math.random()<.45?pick(good):pick(bad),r=Math.random()<.45?pick(good):pick(bad);
   S.gates.push({y:-40,l,r,done:false});
