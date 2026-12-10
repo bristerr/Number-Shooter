@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gate Shooter</title>
+<meta name="claude:search" content="A fake-mobile-ad style number gate shooter. Drag left and right to steer a squad, pick math gates like +10 or x2, and shoot numbered enemies and bosses. Resembles Count Masters and Last War style ad games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#dfe6ee;--fg:#14202e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10161e;--fg:#e8eef5}}
+:root[data-theme="dark"]{--bg:#10161e;--fg:#e8eef5}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+canvas{height:100%;max-height:100vh;aspect-ratio:9/16;max-width:100%;background:#2b3a4a;display:block}
+</style>
+</head>
+<body>
+<canvas id="c" width="360" height="640"></canvas>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),W=360,H=640,PY=560;
+let S;
+function reset(){S={x:W/2,tx:W/2,n:10,t:0,fire:0,wave:0,next:0.5,gates:[],en:[],bl:[],over:false,flash:0}}
+reset();
+
+function spawn(){
+  S.wave++;
+  const w=S.wave;
+  if(w%5===0){
+    S.en.push({x:W/2,y:-60,hp:Math.round(60*w+w*w*w),max:Math.round(60*w+w*w*w),boss:true,v:16});
+    return;
+  }
+  // gate row
+  const good=[['+',4+w],['x',2],['+',8+w*2]],bad=[['-',4+w*2],['/',2],['-',8+w*3]];
+  const pick=a=>a[Math.floor(Math.random()*a.length)];
+  const l=Math.random()<.45?pick(good):pick(bad),r=Math.random()<.45?pick(good):pick(bad);
+  S.gates.push({y:-40,l,r,done:false});
+  // enemies behind the gate
+  const k=3+Math.min(5,Math.floor(w/2));
+  for(let i=0;i<k;i++){
+    const hp=Math.round((6+w*w*1.4)*(0.7+Math.random()*0.8));
+    S.en.push({x:30+Math.random()*(W-60),y:-140-Math.random()*120,hp,max:hp,v:38+Math.random()*17});
+  }
+}
+
+function apply(o){
+  const[op,v]=o;
+  if(op==='+')S.n+=v;else if(op==='x')S.n*=v;else if(op==='-')S.n-=v;else S.n=Math.floor(S.n/v);
+  S.flash=0.25;
+  if(S.n<=0){S.n=0;S.over=true}
+}
+
+function update(dt){
+  S.t+=dt;
+  S.x+=(S.tx-S.x)*Math.min(1,dt*14);
+  S.next-=dt;
+  if(S.next<=0){spawn();S.next=S.wave%5===4?4:2.8}
+  // shooting
+  S.fire-=dt;
+  if(S.fire<=0){
+    S.fire=0.25;
+    const shots=Math.min(S.n,9),dmg=Math.max(0.5,S.n/18);
+    for(let i=0;i<shots;i++)S.bl.push({x:S.x+(i-(shots-1)/2)*7,y:PY-12,d:dmg});
+  }
+  S.bl.forEach(b=>b.y-=520*dt);
+  S.bl=S.bl.filter(b=>b.y>-10);
+  // gates
+  S.gates.forEach(q=>{
+    q.y+=70*dt;
+    if(!q.done&&q.y>=PY-10){q.done=true;apply(S.x<W/2?q.l:q.r)}
+  });
+  S.gates=S.gates.filter(q=>q.y<H+40);
+  // enemies
+  S.en.forEach(e=>{
+    e.y+=e.v*dt;
+    const r=e.boss?42:18;
+    S.bl.forEach(b=>{
+      if(b.d>0&&Math.abs(b.x-e.x)<r&&Math.abs(b.y-e.y)<r){e.hp-=b.d;b.y=-99}
+    });
+    if(e.y>=PY-10&&e.hp>0){S.n-=e.hp;e.hp=0;S.flash=0.25;if(S.n<=0){S.n=0;S.over=true}}
+  });
+  S.en=S.en.filter(e=>e.hp>0&&e.y<H+60);
+  S.flash=Math.max(0,S.flash-dt);
+}
+
+function draw(){
+  g.clearRect(0,0,W,H);
+  // lane lines
+  g.strokeStyle='rgba(255,255,255,.08)';g.lineWidth=2;
+  for(let y=(S.t*70)%60;y<H;y+=60){g.beginPath();g.moveTo(W/2,y);g.lineTo(W/2,y+24);g.stroke()}
+  // gates
+  S.gates.forEach(q=>{
+    [[0,q.l],[W/2,q.r]].forEach(([x,o])=>{
+      const goodG=(o[0]==='+'||o[0]==='x');
+      g.fillStyle=goodG?'rgba(40,140,255,.55)':'rgba(240,60,60,.55)';
+      g.fillRect(x+2,q.y-24,W/2-4,48);
+      g.fillStyle='#fff';g.font='bold 26px system-ui';g.textAlign='center';g.textBaseline='middle';
+      g.fillText((o[0]==='/'?'÷':o[0]==='x'?'×':o[0])+o[1],x+W/4,q.y);
+    });
+  });
+  // enemies
+  S.en.forEach(e=>{
+    const r=e.boss?42:18;
+    g.fillStyle=e.boss?'#8a1c1c':'#d94a4a';
+    g.beginPath();g.arc(e.x,e.y,r,0,7);g.fill();
+    g.fillStyle='#fff';g.font=`bold ${e.boss?24:14}px system-ui`;g.textAlign='center';g.textBaseline='middle';
+    g.fillText(Math.ceil(e.hp),e.x,e.y);
+  });
+  // bullets
+  g.fillStyle='#ffe066';
+  S.bl.forEach(b=>g.fillRect(b.x-1.5,b.y-6,3,10));
+  // squad
+  g.fillStyle=S.flash>0?'#fff':'#4fc3f7';
+  const vis=Math.min(S.n,30);
+  for(let i=0;i<vis;i++){
+    const a=i*2.4,rad=4+Math.sqrt(i)*5;
+    g.beginPath();g.arc(S.x+Math.cos(a)*rad,PY+Math.sin(a)*rad*0.7,4,0,7);g.fill();
+  }
+  g.fillStyle='#fff';g.font='bold 22px system-ui';g.textAlign='center';g.textBaseline='middle';
+  g.fillText(S.n,S.x,PY-38);
+  // HUD
+  g.textAlign='left';g.font='bold 16px system-ui';g.fillText('Wave '+S.wave,12,22);
+  if(S.over){
+    g.fillStyle='rgba(0,0,0,.65)';g.fillRect(0,0,W,H);
+    g.fillStyle='#fff';g.textAlign='center';g.font='bold 34px system-ui';g.fillText('GAME OVER',W/2,H/2-10);
+    g.font='18px system-ui';g.fillText('Wave '+S.wave+' · tap to retry',W/2,H/2+26);
+  }
+}
+
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000)*1.25;last=now;
+  if(!S.over)update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function setX(e){
+  const r=cv.getBoundingClientRect();
+  S.tx=Math.max(14,Math.min(W-14,(e.clientX-r.left)/r.width*W));
+}
+cv.addEventListener('pointerdown',e=>{if(S.over){reset();return}setX(e)});
+cv.addEventListener('pointermove',setX);
+</script>
+</body>
+</html>
