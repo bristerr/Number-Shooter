@@ -19,7 +19,7 @@ canvas{height:100%;max-height:100vh;aspect-ratio:9/16;max-width:100%;background:
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),W=360,H=640,PY=560;
 let S;
-function reset(){S={x:W/2,tx:W/2,n:10,t:0,fire:0,wave:0,next:0.5,gates:[],en:[],bl:[],over:false,flash:0}}
+function reset(){S={x:W/2,tx:W/2,n:10,t:0,fire:0,wave:0,next:0.5,gates:[],en:[],bl:[],pk:[],wt:0,over:false,flash:0}}
 reset();
 
 function spawn(){
@@ -34,6 +34,7 @@ function spawn(){
   const pick=a=>a[Math.floor(Math.random()*a.length)];
   const l=Math.random()<.45?pick(good):pick(bad),r=Math.random()<.45?pick(good):pick(bad);
   S.gates.push({y:-40,l,r,done:false});
+  if(w%3===2)S.pk.push({x:30+Math.random()*(W-60),y:-90});
   // enemies behind the gate
   const k=3+Math.min(5,Math.floor(w/2));
   for(let i=0;i<k;i++){
@@ -59,10 +60,17 @@ function update(dt){
   if(S.fire<=0){
     S.fire=0.25;
     const shots=Math.min(S.n,9),dmg=Math.max(0.5,S.n/18);
-    for(let i=0;i<shots;i++)S.bl.push({x:S.x+(i-(shots-1)/2)*7,y:PY-12,d:dmg});
+    for(let i=0;i<shots;i++){
+      const bx=S.x+(i-(shots-1)/2)*7;
+      if(S.wt>0){const s=i%2?1:-1;S.bl.push({x:bx,y:PY-12,vx:s*368,vy:-368,d:dmg,bn:1})}
+      else S.bl.push({x:bx,y:PY-12,vx:0,vy:-520,d:dmg});
+    }
   }
-  S.bl.forEach(b=>b.y-=520*dt);
+  S.wt=Math.max(0,S.wt-dt);
+  S.bl.forEach(b=>{b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<0){b.x=-b.x;b.vx=-b.vx}else if(b.x>W){b.x=2*W-b.x;b.vx=-b.vx}});
   S.bl=S.bl.filter(b=>b.y>-10);
+  S.pk.forEach(p=>{p.y+=70*dt;if(!p.got&&Math.abs(p.y-PY)<22&&Math.abs(p.x-S.x)<30){p.got=1;S.wt=10}});
+  S.pk=S.pk.filter(p=>!p.got&&p.y<H+40);
   // gates
   S.gates.forEach(q=>{
     q.y+=70*dt;
@@ -81,6 +89,8 @@ function update(dt){
   S.en=S.en.filter(e=>e.hp>0&&e.y<H+60);
   S.flash=Math.max(0,S.flash-dt);
 }
+
+function tri(x,y,a,s,c){g.save();g.translate(x,y);g.rotate(a);g.fillStyle=c;g.beginPath();g.moveTo(0,-s);g.lineTo(s*.85,s*.7);g.lineTo(-s*.85,s*.7);g.closePath();g.fill();g.restore()}
 
 function draw(){
   g.clearRect(0,0,W,H);
@@ -106,8 +116,8 @@ function draw(){
     g.fillText(Math.ceil(e.hp),e.x,e.y);
   });
   // bullets
-  g.fillStyle='#ffe066';
-  S.bl.forEach(b=>g.fillRect(b.x-1.5,b.y-6,3,10));
+  S.pk.forEach(p=>{g.fillStyle='rgba(0,0,0,.45)';g.beginPath();g.arc(p.x,p.y,16,0,7);g.fill();g.strokeStyle='#3ddc84';g.lineWidth=2;g.stroke();tri(p.x,p.y,0,8,'#3ddc84')});
+  S.bl.forEach(b=>{if(b.bn)tri(b.x,b.y,Math.atan2(b.vy,b.vx)+Math.PI/2,6,'#3ddc84');else{g.fillStyle='#ffe066';g.fillRect(b.x-1.5,b.y-6,3,10)}});
   // squad
   g.fillStyle=S.flash>0?'#fff':'#4fc3f7';
   const vis=Math.min(S.n,30);
@@ -119,6 +129,7 @@ function draw(){
   g.fillText(S.n,S.x,PY-38);
   // HUD
   g.textAlign='left';g.font='bold 16px system-ui';g.fillText('Wave '+S.wave,12,22);
+  if(S.wt>0){tri(W-50,16,0,7,'#3ddc84');g.fillStyle='#fff';g.fillText(Math.ceil(S.wt)+'s',W-38,22)}
   if(S.over){
     g.fillStyle='rgba(0,0,0,.65)';g.fillRect(0,0,W,H);
     g.fillStyle='#fff';g.textAlign='center';g.font='bold 34px system-ui';g.fillText('GAME OVER',W/2,H/2-10);
